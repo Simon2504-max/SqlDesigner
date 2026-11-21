@@ -1,29 +1,18 @@
-# Stage 1: Build React app
-FROM node:20 AS build
-
+# Étape 1 : construire l'interface avec Vite
+FROM node:22 AS build
 WORKDIR /app
 
-# Copy only package files first for caching
 COPY package*.json ./
+RUN npm ci
 
-
-ARG REACT_APP_API_URL
-ENV REACT_APP_API_URL=$REACT_APP_API_URL
-#ENV REACT_APP_API_URL=https://sqldzigner-backend-825426675078.europe-west1.run.app
-
-# Install dependencies (Axios will be included)
-RUN npm install
-
-# Copy rest of the source code
 COPY . .
-
-# Build React app
+# L'adresse du backend est "gravée" dans l'interface au moment de la construction
+ARG VITE_API_URL=http://localhost:8000
+ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
-# Stage 2: Serve with Nginx
+# Étape 2 : servir les fichiers construits avec Nginx (un petit serveur web)
 FROM nginx:alpine
-
 COPY --from=build /app/build /usr/share/nginx/html
-
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

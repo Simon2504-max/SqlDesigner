@@ -1,50 +1,29 @@
 # Node
 node_modules/
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
 
-# Build output
+# Builds
 build/
+dist/
 
-# Env files
+# Environment files (secrets!)
 .env
-
-# IDEs
-.idea/
-.vscode/
-
-# OS files
-.DS_Store
-
-# Docker
 *.env
-*.log
-**/__pycache__/
-
 
 # Python
 __pycache__/
 *.pyc
-*.pyo
-*.pyd
-*.sqlite3
-
-# Virtual environment
 venv/
-.env
+.pytest_cache/
 
-# IDEs
-.idea/
-.vscode/
+# Local databases
+*.db
+*.sqlite3
 
 # Logs
 *.log
 
-# OS files
+# IDEs / OS
+.idea/
+.vscode/
 .DS_Store
-
-*/fly.toml
-
-# Bases SQLite locales
-*.db

@@ -1,20 +1,3 @@
-# Node modules (we install fresh in Docker)
 node_modules/
-
-# Build output
 build/
-
-# Git
-.git
-.gitignore
-
-# Environment files
 .env
-
-# Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# OS files
-.DS_Store

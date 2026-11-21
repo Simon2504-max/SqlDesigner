@@ -1,38 +1,38 @@
-version: "3.9"
+# docker-compose.yml — Lance toute l'application (PostgreSQL + backend + frontend)
+# avec une seule commande :   docker compose up --build
+# Puis ouvrir http://localhost:3000
 
 services:
   db:
     image: postgres:16
-    container_name: postgres
-    restart: always
     environment:
-      POSTGRES_USER: myuser
-      POSTGRES_PASSWORD: mypassword
-      POSTGRES_DB: mydb
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: sqldesigner
+      POSTGRES_PASSWORD: sqldesigner
+      POSTGRES_DB: sqldesigner
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck: # le backend attend que PostgreSQL soit prêt
+      test: ["CMD-SHELL", "pg_isready -U sqldesigner"]
+      interval: 3s
+      retries: 20
 
   backend:
-    build:
-      context: ./backend
-      args:
-        - DATABASE_URL=postgresql://myuser:mypassword@db:5432/mydb
-    container_name: fastapi
-    restart: always
-    depends_on:
-      - db
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://sqldesigner:sqldesigner@db:5432/sqldesigner
+      SECRET_KEY: change-me-in-production
+      CORS_ORIGINS: http://localhost:3000
     ports:
       - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
 
   frontend:
     build:
       context: ./frontend
       args:
-        - REACT_APP_API_URL=http://localhost:8000
-    container_name: react
-    restart: always
+        VITE_API_URL: http://localhost:8000
     ports:
       - "3000:80"
     depends_on:
