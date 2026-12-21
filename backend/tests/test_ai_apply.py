@@ -15,9 +15,11 @@ from sqlalchemy.exc import IntegrityError
 import models
 from database import SessionLocal
 from routers import ai as ai_router
-from routers.ai import DUPLICATE_NAME, INVALID_DRAFT, SAVE_FAILED
+from routers.ai import INVALID_DRAFT, SAVE_FAILED
 
 URL = "/ai/schema-draft/apply"
+# Message du gestionnaire IntegrityError de main.py (doublon)
+DUPLICATE_MESSAGE = "This name already exists here (duplicate)."
 
 DRAFT = {
     "name": "Bibliothèque",
@@ -189,22 +191,21 @@ def test_integrity_error_is_rolled_back_and_handled_by_main_handler(client, alic
     response = client.post(URL, json=draft(), headers=alice)
 
     assert response.status_code == 409
-    assert response.json() == {"detail": DUPLICATE_NAME}   # message du gestionnaire de main.py
+    assert response.json() == {"detail": DUPLICATE_MESSAGE}   # message du gestionnaire de main.py
     assert count_rows() == NOTHING
 
 
 # ---------------------------------------------------------------------------
-# Nom déjà pris
+# Même nom : permis, comme POST /schemas/
 # ---------------------------------------------------------------------------
 
-def test_duplicate_name_for_same_owner_gives_409(client, alice):
-    client.post("/schemas/", json={"name": "Bibliothèque"}, headers=alice)
+def test_same_name_twice_for_same_owner_is_allowed(client, alice):
+    first = client.post(URL, json=draft(), headers=alice)
+    second = client.post(URL, json=draft(), headers=alice)
 
-    response = client.post(URL, json=draft(), headers=alice)
-
-    assert response.status_code == 409
-    assert response.json() == {"detail": DUPLICATE_NAME}
-    assert count_rows() == {"schemas": 1, "tables": 0, "fields": 0, "relations": 0}
+    assert (first.status_code, second.status_code) == (201, 201)
+    assert first.json()["id"] != second.json()["id"]
+    assert count_rows() == {"schemas": 2, "tables": 4, "fields": 10, "relations": 2}
 
 
 def test_same_name_is_allowed_for_another_owner(client, alice, bob):

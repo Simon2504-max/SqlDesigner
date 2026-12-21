@@ -38,7 +38,6 @@ AI_UNAVAILABLE = "AI generation is not available on this server."
 GENERATION_FAILED = "The AI could not produce a valid schema. Try rephrasing your description."
 AI_SERVICE_ERROR = "The AI service is temporarily unavailable. Please try again later."
 INVALID_DRAFT = "The draft is invalid and was not saved."
-DUPLICATE_NAME = "This name already exists here (duplicate)."  # même texte que main.py
 SAVE_FAILED = "The schema could not be saved. Nothing was written."
 
 
