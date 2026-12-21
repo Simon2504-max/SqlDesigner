@@ -23,6 +23,11 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
+# Ajouts de l'étape C1 (nom du brouillon sans caractère de contrôle)
+import unicodedata
+
+from pydantic import field_validator
+
 from models import SQL_TYPES
 
 # Limites : une réponse démesurée de l'IA est refusée plutôt qu'acceptée.
@@ -105,6 +110,22 @@ class SchemaDraft(DraftModel):
     tables: list[TableDraft] = Field(min_length=1, max_length=MAX_TABLES)
     relations: list[RelationDraft] = Field(default_factory=list, max_length=MAX_RELATIONS)
 
+    @field_validator("name")
+    @classmethod
+    def nom_sans_caractere_de_controle(cls, value: str) -> str:
+        """Refuse les retours à la ligne et les caractères invisibles dans le nom.
+
+        Catégories Unicode refusées :
+          C*      contrôle (\\n, \\r, \\t, \\x00…) et formatage invisible (ex. \\u202e)
+          Zl, Zp  séparateurs de ligne et de paragraphe (\\u2028, \\u2029)
+        Les espaces ordinaires et les accents restent permis.
+        """
+        for char in value:
+            category = unicodedata.category(char)
+            if category.startswith("C") or category in ("Zl", "Zp"):
+                raise ValueError("The schema name must not contain line breaks or control characters.")
+        return value
+
     @model_validator(mode="after")
     def schema_coherent(self):
         """Vérifie les règles qui portent sur plusieurs tables à la fois."""
@@ -167,6 +188,8 @@ def build_system_prompt() -> str:
         f"- Allowed field types (exactly these): {', '.join(SQL_TYPES)}.\n"
         "- Table and field names: letters, digits and _ only, starting with a letter or _.\n"
         "- Give every table a primary key.\n"
+        "- Default values: use CURRENT_TIMESTAMP, CURRENT_DATE or CURRENT_TIME; "
+        "never NOW() or other function calls.\n"
         "- Relations: from_table/from_field is the REFERENCED field (the \"one\" side, "
         "e.g. author.id); to_table/to_field is the field that REFERENCES it "
         "(the \"many\" side, e.g. book.author_id). Types: OO (one-to-one), "

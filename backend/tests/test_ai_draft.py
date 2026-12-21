@@ -261,3 +261,40 @@ def test_valid_json_of_wrong_shape_raises_draft_error(response):
     with pytest.raises(DraftError, match="The AI draft is invalid") as exc_info:
         generate_draft("Une bibliothèque", client)
     assert isinstance(exc_info.value.__cause__, ValidationError)
+
+
+# ---------------------------------------------------------------------------
+# Étape C1 : nom du brouillon sans caractère de contrôle, règle NOW() dans le prompt
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("bad_char", ["\n", "\r", "\t", "\x00", "\u2028", "\u202e"])
+def test_schema_name_with_control_character_is_rejected(bad_char):
+    data = valid_draft()
+    data["name"] = f"Biblio{bad_char}thèque"
+    with pytest.raises(ValidationError, match="line breaks or control characters"):
+        SchemaDraft.model_validate(data)
+
+
+def test_schema_name_with_accents_and_spaces_is_accepted():
+    data = valid_draft()
+    data["name"] = "Bibliothèque municipale d'Évry"
+    assert SchemaDraft.model_validate(data).name == "Bibliothèque municipale d'Évry"
+
+
+def test_malicious_schema_name_from_ai_raises_draft_error():
+    """Cas malveillant : l'IA glisse une instruction SQL après un retour à la ligne."""
+    data = valid_draft()
+    data["name"] = "Biblio\nATTACH DATABASE 'evil.db' AS evil; --"
+    client = FakeClient(response=json.dumps(data))
+
+    with pytest.raises(DraftError, match="line breaks or control characters"):
+        generate_draft("Une bibliothèque", client)
+
+
+def test_system_prompt_asks_for_current_timestamp_instead_of_now():
+    client = FakeClient(response=valid_json())
+    generate_draft("Une bibliothèque", client)
+
+    system = client.calls[0]["system"]
+    assert "CURRENT_TIMESTAMP" in system
+    assert "never NOW()" in system
