@@ -4,10 +4,13 @@ test_ai_draft.py — Validation des brouillons de schéma (ai/draft.py).
 Aucun appel réseau ici : on construit les brouillons à la main,
 comme si l'IA les avait renvoyés.
 """
+import json  # étape B2
+
 import pytest
 from pydantic import ValidationError
 
 from ai.draft import MAX_TABLES, FieldDraft, SchemaDraft
+from ai.draft import MAX_DESCRIPTION_LENGTH, DraftError, generate_draft  # étape B2
 
 
 def valid_draft() -> dict:
@@ -138,3 +141,123 @@ def test_draft_can_be_read_from_json():
     """C'est sous cette forme (texte JSON) que l'IA renverra le brouillon."""
     text = SchemaDraft.model_validate(valid_draft()).model_dump_json()
     assert SchemaDraft.model_validate_json(text).name == "Bibliothèque"
+
+
+# ---------------------------------------------------------------------------
+# Étape B2 : generate_draft avec un faux client (aucun appel réseau)
+# ---------------------------------------------------------------------------
+
+class FakeClient:
+    """Imite le client IA : renvoie une réponse prévue à l'avance, ou lève une erreur.
+
+    Chaque appel est noté dans self.calls, pour vérifier s'il a eu lieu et avec quoi.
+    """
+
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.calls = []
+
+    def complete(self, system: str, user: str) -> str:
+        self.calls.append({"system": system, "user": user})
+        if self.error is not None:
+            raise self.error
+        return self.response
+
+
+def valid_json() -> str:
+    return SchemaDraft.model_validate(valid_draft()).model_dump_json()
+
+
+def test_generate_draft_returns_valid_draft():
+    client = FakeClient(response=valid_json())
+
+    draft = generate_draft("  Une bibliothèque avec des auteurs et des livres.  ", client)
+
+    assert isinstance(draft, SchemaDraft)
+    assert [t.name for t in draft.tables] == ["auteur", "livre"]
+    assert len(client.calls) == 1
+    call = client.calls[0]
+    assert call["user"] == "Une bibliothèque avec des auteurs et des livres."
+    assert '"SchemaDraft"' in call["system"]    # le JSON Schema est dans le prompt
+    assert "VARCHAR" in call["system"]          # la liste des types aussi
+
+
+@pytest.mark.parametrize("fence", ["```json", "```JSON", "```"])
+def test_code_fences_are_removed(fence):
+    client = FakeClient(response=f"{fence}\n{valid_json()}\n```\n")
+    assert generate_draft("Une bibliothèque", client).name == "Bibliothèque"
+
+
+def test_non_json_response_raises_draft_error():
+    client = FakeClient(response="Voici votre schéma : une table auteur…")
+    with pytest.raises(DraftError, match="not valid JSON"):
+        generate_draft("Une bibliothèque", client)
+
+
+def test_invalid_draft_raises_draft_error_with_details():
+    data = valid_draft()
+    data["tables"][0]["fields"][1]["type"] = "STRING"
+    client = FakeClient(response=json.dumps(data))
+
+    with pytest.raises(DraftError, match=r"tables\.0\.fields\.1\.type") as exc_info:
+        generate_draft("Une bibliothèque", client)
+    assert isinstance(exc_info.value.__cause__, ValidationError)
+
+
+@pytest.mark.parametrize("description", ["", "   \n  ", None])
+def test_empty_description_does_not_call_client(description):
+    client = FakeClient(response=valid_json())
+    with pytest.raises(DraftError, match="empty"):
+        generate_draft(description, client)
+    assert client.calls == []
+
+
+def test_too_long_description_does_not_call_client():
+    client = FakeClient(response=valid_json())
+    with pytest.raises(DraftError, match="too long"):
+        generate_draft("a" * (MAX_DESCRIPTION_LENGTH + 1), client)
+    assert client.calls == []
+
+
+def test_description_at_max_length_is_accepted():
+    client = FakeClient(response=valid_json())
+    generate_draft("a" * MAX_DESCRIPTION_LENGTH, client)
+    assert len(client.calls) == 1
+
+
+def test_client_exception_becomes_draft_error():
+    original = RuntimeError("connection refused")
+    client = FakeClient(error=original)
+
+    with pytest.raises(DraftError, match="AI client failed: connection refused") as exc_info:
+        generate_draft("Une bibliothèque", client)
+    assert exc_info.value.__cause__ is original
+
+
+def test_non_text_response_raises_draft_error():
+    client = FakeClient(response=None)
+    with pytest.raises(DraftError, match="did not return text"):
+        generate_draft("Une bibliothèque", client)
+
+
+def test_description_never_appears_in_system_prompt():
+    """Le texte de l'utilisateur va dans le message "user", jamais dans les consignes."""
+    description = "Bibliothèque ZORGLUB_7f3a avec des auteurs"  # texte facile à repérer
+    client = FakeClient(response=valid_json())
+
+    generate_draft(description, client)
+
+    call = client.calls[0]
+    assert call["user"] == description
+    assert "ZORGLUB_7f3a" not in call["system"]
+
+
+@pytest.mark.parametrize("response", ["[]", "null", "42", '"un schéma"'])
+def test_valid_json_of_wrong_shape_raises_draft_error(response):
+    """Du JSON correct, mais pas un objet : ce n'est pas un brouillon."""
+    client = FakeClient(response=response)
+
+    with pytest.raises(DraftError, match="The AI draft is invalid") as exc_info:
+        generate_draft("Une bibliothèque", client)
+    assert isinstance(exc_info.value.__cause__, ValidationError)
