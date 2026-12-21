@@ -229,12 +229,11 @@ def _describe_errors(err: ValidationError) -> str:
     return "; ".join(parts)
 
 
-def generate_draft(description: str, client: DraftClient) -> SchemaDraft:
-    """Demande un brouillon à l'IA et le renvoie SEULEMENT s'il est valide.
+# Étape D1 : generate_draft est découpée en trois briques réutilisables
+# (la boucle de correction de ai/loop.py les utilise aussi). Comportement inchangé.
 
-    Rien n'est écrit en base ici : c'est une simple proposition.
-    Toute erreur devient une DraftError.
-    """
+def clean_description(description: Optional[str]) -> str:
+    """Retire les espaces autour ; refuse une description vide ou trop longue."""
     description = (description or "").strip()
     if not description:
         raise DraftError("The description is empty.")
@@ -243,12 +242,23 @@ def generate_draft(description: str, client: DraftClient) -> SchemaDraft:
             f"The description is too long ({len(description)} characters, "
             f"maximum {MAX_DESCRIPTION_LENGTH})."
         )
+    return description
 
+
+def call_client(client: DraftClient, system: str, user: str) -> object:
+    """Appelle le client IA ; toute exception du client devient une DraftError.
+
+    Renvoie ce que le client a renvoyé, SANS le vérifier : c'est le rôle de
+    parse_draft_response (d'où le type "object" plutôt que "str").
+    """
     try:
-        response = client.complete(system=build_system_prompt(), user=description)
+        return client.complete(system=system, user=user)
     except Exception as err:  # réseau, quota, clé absente… (pas Ctrl+C)
         raise DraftError(f"AI client failed: {err}") from err
 
+
+def parse_draft_response(response: object) -> SchemaDraft:
+    """Transforme la réponse brute de l'IA en SchemaDraft validé, ou lève une DraftError."""
     if not isinstance(response, str):
         raise DraftError("The AI client did not return text.")
 
@@ -258,3 +268,14 @@ def generate_draft(description: str, client: DraftClient) -> SchemaDraft:
         if any(e["type"] == "json_invalid" for e in err.errors()):
             raise DraftError("The AI response is not valid JSON.") from err
         raise DraftError(f"The AI draft is invalid: {_describe_errors(err)}") from err
+
+
+def generate_draft(description: str, client: DraftClient) -> SchemaDraft:
+    """Demande un brouillon à l'IA et le renvoie SEULEMENT s'il est valide.
+
+    Rien n'est écrit en base ici : c'est une simple proposition.
+    Toute erreur devient une DraftError.
+    """
+    description = clean_description(description)
+    response = call_client(client, system=build_system_prompt(), user=description)
+    return parse_draft_response(response)
