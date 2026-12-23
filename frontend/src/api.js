@@ -10,6 +10,9 @@ import { API_BASE } from "./session";
 const url = (path) => `${API_BASE}${path}`;
 const data = (response) => response.data;
 
+/** Délai maximal d'attente de l'IA, en millisecondes (axios compte en ms). */
+export const AI_DRAFT_TIMEOUT_MS = 150_000;
+
 export const api = {
   // Schémas
   listSchemas: () => axios.get(url("/schemas/")).then(data),
@@ -37,6 +40,12 @@ export const api = {
   // Diagramme et SQL
   getDsd: (schemaId) => axios.get(url(`/schemas/${schemaId}/dsd`), { responseType: "text" }).then(data),
   getSql: (schemaId, dialect) => axios.get(url(`/schemas/${schemaId}/sql`), { params: { dialect } }).then(data),
+
+  // IA : brouillon vérifié (rien n'est écrit en base), puis création après confirmation.
+  // L'IA peut être lente (plusieurs essais) : délai porté à 150 s pour ce seul appel.
+  draftSchema: (description) =>
+    axios.post(url("/ai/schema-draft"), { description }, { timeout: AI_DRAFT_TIMEOUT_MS }).then(data),
+  applyDraft: (draft) => axios.post(url("/ai/schema-draft/apply"), draft).then(data),
 };
 
 /** Fait télécharger un texte au navigateur, sous forme de fichier. */
