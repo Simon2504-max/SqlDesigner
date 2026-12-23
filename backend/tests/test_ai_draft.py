@@ -298,3 +298,14 @@ def test_system_prompt_asks_for_current_timestamp_instead_of_now():
     system = client.calls[0]["system"]
     assert "CURRENT_TIMESTAMP" in system
     assert "never NOW()" in system
+
+
+def test_system_prompt_asks_for_english_snake_case_singular_names():
+    client = FakeClient(response=valid_json())
+    generate_draft("Une bibliothèque avec des livres et des auteurs", client)
+
+    system = client.calls[0]["system"]
+    assert "ALWAYS write the schema name, table names and field names in English" in system
+    assert "translate" in system
+    assert "snake_case" in system
+    assert "Table names are singular" in system
