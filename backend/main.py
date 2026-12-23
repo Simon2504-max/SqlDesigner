@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 import models
 from database import engine
-from routers import auth, fields, projects, relations, tables
+from routers import ai, auth, fields, projects, relations, tables
 
 # Crée les tables de la base si elles n'existent pas encore
 # (remplacé plus tard par des migrations Alembic, étape 12)
@@ -73,6 +73,7 @@ app.include_router(projects.router)
 app.include_router(tables.router)
 app.include_router(fields.router)
 app.include_router(relations.router)
+app.include_router(ai.router)
 
 
 @app.get("/", tags=["Divers"])

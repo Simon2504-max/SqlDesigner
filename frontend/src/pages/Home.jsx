@@ -5,6 +5,7 @@
  * Organisation de l'interface :
  *   Home
  *   └── SchemaManager          (liste des schémas)
+ *       ├── AiDraftDialog      (génération d'un schéma par l'IA)
  *       └── SchemaWorkspace    (schéma ouvert)
  *           ├── TablePanel     (tables)
  *           ├── FieldPanel     (champs + relations)
@@ -16,6 +17,7 @@
  */
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import AiDraftDialog from "../components/AiDraftDialog";
 import Notice from "../components/Notice";
 import SchemaWorkspace from "../components/SchemaWorkspace";
 import { errorMessage } from "../session";
@@ -26,6 +28,7 @@ function SchemaManager() {
   const [openId, setOpenId] = useState(null);
   const [newName, setNewName] = useState("");
   const [notice, setNotice] = useState(null);
+  const [aiOpen, setAiOpen] = useState(false);
 
   // Messages : notify("success", "…") ou fail(erreur) pour une erreur du serveur
   const notify = useCallback((type, text) => setNotice({ type, text, at: Date.now() }), []);
@@ -54,6 +57,18 @@ function SchemaManager() {
       await loadSchemas();
       setOpenId(schema.id);
       notify("success", `Schema "${name}" created.`);
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  // Appelé par AiDraftDialog une fois le brouillon accepté et créé par le serveur
+  const aiSchemaCreated = async (schema) => {
+    setAiOpen(false);
+    try {
+      await loadSchemas();
+      setOpenId(schema.id);
+      notify("success", `Schema "${schema.name}" created from the AI draft.`);
     } catch (err) {
       fail(err);
     }
@@ -100,7 +115,13 @@ function SchemaManager() {
         <button className="chip primary" disabled={!newName.trim()}>
           Create schema
         </button>
+        {/* type="button" : sinon ce bouton soumettrait le formulaire de création */}
+        <button type="button" className="chip secondary" onClick={() => setAiOpen(true)}>
+          Generate with AI
+        </button>
       </form>
+
+      {aiOpen && <AiDraftDialog onClose={() => setAiOpen(false)} onCreated={aiSchemaCreated} notify={notify} />}
 
       {schemas.length === 0 && <p className="ed-muted">You have no schema yet.</p>}
 
